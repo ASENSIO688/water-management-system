@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private operator account profile scoped strictly to the owning user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "organization": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "organization", "createdAt", "updatedAt"]
+    },
+    "WaterZone": {
+      "title": "WaterZone",
+      "description": "A treatment plant, reservoir, pumping station, or distribution zone managed by the operator.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "kind": { "type": "string", "enum": ["treatment", "reservoir", "pump_station", "distribution"] },
+        "status": { "type": "string", "enum": ["nominal", "warning", "critical", "offline"] },
+        "valveState": { "type": "string", "enum": ["open", "throttled", "closed"] },
+        "valveOpenPct": { "type": "number", "description": "0 to 100 percentage" },
+        "capacityLiters": { "type": "number", "description": "Total capacity in liters (> 0)" },
+        "currentLevelPct": { "type": "number", "description": "0 to 100 percentage" },
+        "flowRateLpm": { "type": "number", "description": "Flow rate in liters per minute (>= 0)" },
+        "pressurePsi": { "type": "number", "description": "Operating pressure in PSI (>= 0)" },
+        "targetPressurePsi": { "type": "number", "description": "Target pressure in PSI (>= 0)" },
+        "phLevel": { "type": "number", "description": "pH measurement from 0 to 14" },
+        "turbidityNtu": { "type": "number", "description": "Turbidity in NTU (>= 0)" },
+        "chlorineMgL": { "type": "number", "description": "Residual chlorine in mg/L (>= 0)" },
+        "location": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "parentZoneId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "code",
+        "kind",
+        "status",
+        "valveState",
+        "valveOpenPct",
+        "capacityLiters",
+        "currentLevelPct",
+        "flowRateLpm",
+        "pressurePsi",
+        "targetPressurePsi",
+        "phLevel",
+        "turbidityNtu",
+        "chlorineMgL",
+        "location",
+        "parentZoneId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WaterReading": {
+      "title": "WaterReading",
+      "description": "A logged hydraulic or water quality measurement linked to a zone.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "metricType": { "type": "string", "enum": ["flow", "pressure", "level", "ph", "turbidity", "chlorine"] },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "note": { "type": "string", "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "zoneId", "zoneName", "metricType", "value", "unit", "note", "createdAt"]
+    },
+    "WaterAlert": {
+      "title": "WaterAlert",
+      "description": "An operational alert for leaks, pressure deviations, water quality, capacity, or equipment issues.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "category": { "type": "string", "enum": ["pressure", "leak", "quality", "capacity", "equipment"] },
+        "status": { "type": "string", "enum": ["open", "acknowledged", "resolved"] },
+        "thresholdValue": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "zoneId",
+        "zoneName",
+        "title",
+        "description",
+        "severity",
+        "category",
+        "status",
+        "thresholdValue",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaintenanceTask": {
+      "title": "MaintenanceTask",
+      "description": "Scheduled inspection, repair, calibration, cleaning, or replacement work order.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "taskType": { "type": "string", "enum": ["inspection", "repair", "calibration", "cleaning", "replacement"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["scheduled", "in_progress", "completed", "cancelled"] },
+        "assignee": { "type": "string", "maxLength": 80 },
+        "scheduledDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "estimatedMinutes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "zoneId",
+        "zoneName",
+        "title",
+        "description",
+        "taskType",
+        "priority",
+        "status",
+        "assignee",
+        "scheduledDate",
+        "estimatedMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private operator profile isolated strictly to the owner."
+    },
+    "/zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/WaterZone" },
+      "description": "Distribution zones, reservoirs, treatment plants, and pump stations owned by the operator."
+    },
+    "/readings/{readingId}": {
+      "schema": { "$ref": "#/entities/WaterReading" },
+      "description": "Hydraulic and water quality meter readings referencing an operator-owned zone."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/WaterAlert" },
+      "description": "Operational alerts linked to an operator-owned zone with terminal resolution lock."
+    },
+    "/maintenance/{taskId}": {
+      "schema": { "$ref": "#/entities/MaintenanceTask" },
+      "description": "Maintenance work orders linked to an operator-owned zone with terminal completion lock."
+    }
+  }
+}

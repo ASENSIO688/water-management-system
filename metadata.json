@@ -1,0 +1,6 @@
+{
+  "name": "Clearflow Water Management",
+  "description": "Operational water management platform for monitoring distribution zones, valves, flow and quality readings, alerts, and maintenance schedules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

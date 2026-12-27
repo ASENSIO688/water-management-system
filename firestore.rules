@@ -1,0 +1,268 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 200 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+    function ownsZoneAfter(zoneId) {
+      return existsAfter(/databases/$(database)/documents/zones/$(zoneId)) &&
+        getAfter(/databases/$(database)/documents/zones/$(zoneId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'organization', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'organization', 'createdAt', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidEmail(data.email) &&
+        data.organization is string && data.organization.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWaterZone(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'code', 'kind', 'status', 'valveState', 'valveOpenPct',
+          'capacityLiters', 'currentLevelPct', 'flowRateLpm', 'pressurePsi',
+          'targetPressurePsi', 'phLevel', 'turbidityNtu', 'chlorineMgL',
+          'location', 'parentZoneId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'code', 'kind', 'status', 'valveState', 'valveOpenPct',
+          'capacityLiters', 'currentLevelPct', 'flowRateLpm', 'pressurePsi',
+          'targetPressurePsi', 'phLevel', 'turbidityNtu', 'chlorineMgL',
+          'location', 'parentZoneId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9\\-]+$') &&
+        data.kind in ['treatment', 'reservoir', 'pump_station', 'distribution'] &&
+        data.status in ['nominal', 'warning', 'critical', 'offline'] &&
+        data.valveState in ['open', 'throttled', 'closed'] &&
+        data.valveOpenPct is number && data.valveOpenPct >= 0 && data.valveOpenPct <= 100 &&
+        data.capacityLiters is number && data.capacityLiters > 0 && data.capacityLiters <= 10000000000 &&
+        data.currentLevelPct is number && data.currentLevelPct >= 0 && data.currentLevelPct <= 100 &&
+        data.flowRateLpm is number && data.flowRateLpm >= 0 && data.flowRateLpm <= 10000000 &&
+        data.pressurePsi is number && data.pressurePsi >= 0 && data.pressurePsi <= 500 &&
+        data.targetPressurePsi is number && data.targetPressurePsi >= 0 && data.targetPressurePsi <= 500 &&
+        data.phLevel is number && data.phLevel >= 0 && data.phLevel <= 14 &&
+        data.turbidityNtu is number && data.turbidityNtu >= 0 && data.turbidityNtu <= 1000 &&
+        data.chlorineMgL is number && data.chlorineMgL >= 0 && data.chlorineMgL <= 50 &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 140 &&
+        data.parentZoneId is string && data.parentZoneId.size() <= 128 &&
+        (data.parentZoneId == '' || data.parentZoneId.matches('^[a-zA-Z0-9_\\-]+$')) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWaterReading(data) {
+      return data.keys().hasAll([
+          'ownerId', 'zoneId', 'zoneName', 'metricType', 'value', 'unit', 'note', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'zoneId', 'zoneName', 'metricType', 'value', 'unit', 'note', 'createdAt'
+        ]) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        isValidId(data.zoneId) &&
+        data.zoneName is string && data.zoneName.size() >= 1 && data.zoneName.size() <= 100 &&
+        data.metricType in ['flow', 'pressure', 'level', 'ph', 'turbidity', 'chlorine'] &&
+        data.value is number && data.value >= 0 && data.value <= 10000000 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 16 &&
+        data.note is string && data.note.size() <= 280 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWaterAlert(data) {
+      return data.keys().hasAll([
+          'ownerId', 'zoneId', 'zoneName', 'title', 'description',
+          'severity', 'category', 'status', 'thresholdValue', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'zoneId', 'zoneName', 'title', 'description',
+          'severity', 'category', 'status', 'thresholdValue', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        isValidId(data.zoneId) &&
+        data.zoneName is string && data.zoneName.size() >= 1 && data.zoneName.size() <= 100 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.severity in ['low', 'medium', 'high', 'critical'] &&
+        data.category in ['pressure', 'leak', 'quality', 'capacity', 'equipment'] &&
+        data.status in ['open', 'acknowledged', 'resolved'] &&
+        data.thresholdValue is string && data.thresholdValue.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenanceTask(data) {
+      return data.keys().hasAll([
+          'ownerId', 'zoneId', 'zoneName', 'title', 'description',
+          'taskType', 'priority', 'status', 'assignee', 'scheduledDate',
+          'estimatedMinutes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'zoneId', 'zoneName', 'title', 'description',
+          'taskType', 'priority', 'status', 'assignee', 'scheduledDate',
+          'estimatedMinutes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        isValidId(data.zoneId) &&
+        data.zoneName is string && data.zoneName.size() >= 1 && data.zoneName.size() <= 100 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.taskType in ['inspection', 'repair', 'calibration', 'cleaning', 'replacement'] &&
+        data.priority in ['low', 'medium', 'high'] &&
+        data.status in ['scheduled', 'in_progress', 'completed', 'cancelled'] &&
+        data.assignee is string && data.assignee.size() <= 80 &&
+        data.scheduledDate is string && data.scheduledDate.size() == 10 && data.scheduledDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.estimatedMinutes is number && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 10080 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Private operator profile (strict PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'organization', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Distribution zones, reservoirs, treatment plants, pump stations
+    match /zones/{zoneId} {
+      allow get: if isSignedIn() && isValidId(zoneId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(zoneId) &&
+        isValidWaterZone(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(zoneId) &&
+        isValidWaterZone(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['valveState', 'valveOpenPct', 'flowRateLpm', 'status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['flowRateLpm', 'pressurePsi', 'currentLevelPct', 'phLevel', 'turbidityNtu', 'chlorineMgL', 'status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'code', 'kind', 'status', 'valveState', 'valveOpenPct',
+            'capacityLiters', 'currentLevelPct', 'flowRateLpm', 'pressurePsi',
+            'targetPressurePsi', 'phLevel', 'turbidityNtu', 'chlorineMgL',
+            'location', 'parentZoneId', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(zoneId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Telemetry and manual readings (append-only audit log)
+    match /readings/{readingId} {
+      allow get: if isSignedIn() && isValidId(readingId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(readingId) &&
+        isValidWaterReading(incoming()) &&
+        incoming().createdAt == request.time &&
+        ownsZoneAfter(incoming().zoneId);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(readingId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Operational alerts with terminal resolution lock
+    match /alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(alertId) &&
+        isValidWaterAlert(incoming()) &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsZoneAfter(incoming().zoneId);
+      allow update: if isVerified() &&
+        isValidId(alertId) &&
+        isValidWaterAlert(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'resolved' &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().zoneId == existing().zoneId &&
+        incoming().zoneName == existing().zoneName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'severity', 'category', 'thresholdValue', 'status', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Maintenance work orders with terminal completion/cancellation lock
+    match /maintenance/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(taskId) &&
+        isValidMaintenanceTask(incoming()) &&
+        incoming().status in ['scheduled', 'in_progress'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsZoneAfter(incoming().zoneId);
+      allow update: if isVerified() &&
+        isValidId(taskId) &&
+        isValidMaintenanceTask(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'completed' &&
+        existing().status != 'cancelled' &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().zoneId == existing().zoneId &&
+        incoming().zoneName == existing().zoneName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'taskType', 'priority', 'status',
+            'assignee', 'scheduledDate', 'estimatedMinutes', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(taskId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}
